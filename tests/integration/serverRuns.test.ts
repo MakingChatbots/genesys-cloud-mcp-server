@@ -134,7 +134,11 @@ describe("Server Runs", () => {
         name: "*TEST*",
       },
     });
-    const textContext = (result as CallToolResult).content[0].text;
+    const content = (result as CallToolResult).content[0];
+    if (content.type !== "text") {
+      throw new Error(`Expected text content, received ${content.type}`);
+    }
+    const textContext = content.text;
     expect(textContext).toStrictEqual(
       JSON.stringify({
         errorMessage: `Failed to authenticate with Genesys Cloud. Reason:
