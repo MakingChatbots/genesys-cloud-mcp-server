@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
-      - run: npm install
+      - run: npm ci
       - run: npm run build
       - run: npm run start
         env:
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
-      - run: npm install
+      - run: npm ci
       - run: npm run build
       - run: npm run test
 
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
-      - run: npm install
+      - run: npm ci
       - run: npm run validate:mcpb
       - run: npm run package:mcpb
       - run: npm run test
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
-      - run: npm install
+      - run: npm ci
       - run: npm run lint:check
 
   typecheck:
@@ -72,5 +72,5 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
-      - run: npm install
+      - run: npm ci
       - run: npm run typecheck
