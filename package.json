@@ -41,20 +41,20 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "date-fns": "^4.4.0",
-    "lru-cache": "^11.5.3",
-    "purecloud-platform-client-v2": "^265.0.0",
+    "lru-cache": "^11.5.4",
+    "purecloud-platform-client-v2": "^267.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "^2.1.2",
-    "@biomejs/biome": "2.6.5",
-    "@google/genai": "^2.32.0",
-    "@types/node": "^26.6.6",
-    "dotenv": "^18.0.9",
-    "lint-staged": "^17.6.0",
+    "@biomejs/biome": "2.6.9",
+    "@google/genai": "^3.6.1",
+    "@types/node": "^26.6.11",
+    "dotenv": "^18.0.10",
+    "lint-staged": "^17.6.3",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "lint-staged": {
     "src/*.ts": [
