@@ -91,7 +91,9 @@ export const conversationSentiment: ToolFactory<
               "Failed to retrieve sentiment analysis: Unauthorised access. Please check API credentials or permissions",
             );
           } else {
-            // Ignore conversation
+            return errorResult(
+              `Failed to retrieve sentiment analysis: ${convo.reason instanceof Error ? convo.reason.message : JSON.stringify(convo.reason)}`,
+            );
           }
         }
       }
