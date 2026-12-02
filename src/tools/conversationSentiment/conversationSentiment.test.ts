@@ -145,6 +145,38 @@ describe("Conversation Sentiment Tool", () => {
     });
   });
 
+  test("unexpected error for any conversation is returned rather than ignored", async () => {
+    const conversationId = randomUUID();
+    toolDeps.speechTextAnalyticsApi.getSpeechandtextanalyticsConversation
+      .mockResolvedValueOnce({
+        conversation: { id: conversationId },
+        sentimentScore: 0.5,
+      })
+      .mockRejectedValueOnce(
+        new Error("Failed to authenticate with Genesys Cloud. Reason:\nboom"),
+      );
+
+    const result = await client.callTool({
+      name: toolName,
+      arguments: {
+        conversationIds: [conversationId, randomUUID()],
+      },
+    });
+
+    expect(result).toStrictEqual({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            errorMessage:
+              "Failed to retrieve sentiment analysis: Failed to authenticate with Genesys Cloud. Reason:\nboom",
+          }),
+        },
+      ],
+    });
+  });
+
   test("conversations not found are included in results", async () => {
     const conversationId = randomUUID();
     toolDeps.speechTextAnalyticsApi.getSpeechandtextanalyticsConversation.mockRejectedValue(

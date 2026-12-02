@@ -82,7 +82,7 @@ describe("Server Runs", () => {
 
     client = new Client({
       name: "test-client",
-      version: "1.0.5",
+      version: "1.0.6",
     });
 
     await client.connect(transport);
