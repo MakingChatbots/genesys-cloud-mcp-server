@@ -7,6 +7,7 @@ import type {
 import { z } from "zod";
 import { createTool, type ToolFactory } from "../utils/createTool.js";
 import { errorResult } from "../utils/errorResult.js";
+import { isNotFoundError } from "../utils/genesys/isNotFoundError.js";
 import { isUnauthorisedError } from "../utils/genesys/isUnauthorisedError.js";
 import { formatTimeUtteranceStarted } from "./formatTimeUtteranceStarted.js";
 import type {
@@ -152,8 +153,14 @@ export const conversationTranscription: ToolFactory<
         }
       }
 
-      // 2. Download recordings
+      // 2. Download transcripts
+      // A voice conversation has one recording per audio leg (e.g. Trunk and
+      // Station), and Speech and Text Analytics may transcribe only one of
+      // them. A leg without a transcript answers 404 or gives no URL, so it is
+      // skipped; the tool fails only when no leg has a transcript.
       const transcriptionsForRecordings: TranscriptResponseFormat[] = [];
+      let firstNotFoundError: unknown;
+      let recordingsWithoutUrl = 0;
 
       for (const recordingSessionId of recordingSessionIds) {
         if (!recordingSessionId) {
@@ -167,6 +174,11 @@ export const conversationTranscription: ToolFactory<
               recordingSessionId,
             );
         } catch (error) {
+          if (isNotFoundError(error)) {
+            firstNotFoundError ??= error;
+            continue;
+          }
+
           const errorMessage = isUnauthorisedError(error)
             ? "Failed to retrieve transcript: Unauthorised access. Please check API credentials or permissions"
             : `Failed to retrieve transcript: ${error instanceof Error ? error.message : JSON.stringify(error)}`;
@@ -174,14 +186,28 @@ export const conversationTranscription: ToolFactory<
           return errorResult(errorMessage);
         }
         if (!transcriptUrl.url) {
+          recordingsWithoutUrl++;
+          continue;
+        }
+
+        const response = await fetchUrl(transcriptUrl.url);
+        const transcript = (await response.json()) as Transcript;
+
+        transcriptionsForRecordings.push(transcript);
+      }
+
+      if (transcriptionsForRecordings.length === 0) {
+        if (firstNotFoundError !== undefined) {
+          const error = firstNotFoundError;
+          return errorResult(
+            `Failed to retrieve transcript: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+          );
+        }
+
+        if (recordingsWithoutUrl > 0) {
           return errorResult(
             "URL for transcript was not provided for conversation",
           );
-        } else {
-          const response = await fetchUrl(transcriptUrl.url);
-          const transcript = (await response.json()) as Transcript;
-
-          transcriptionsForRecordings.push(transcript);
         }
       }
 
