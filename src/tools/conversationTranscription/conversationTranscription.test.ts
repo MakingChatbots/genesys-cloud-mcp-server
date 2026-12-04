@@ -236,4 +236,206 @@ describe("Conversation Transcription Tool", () => {
       ],
     });
   });
+  describe("conversation with several recording legs", () => {
+    const notFoundError = (sessionId: string) => ({
+      message: `Object with id org/conversation/${sessionId}-transcripts could not be found`,
+      code: "resource.not.found",
+      status: 404,
+    });
+
+    const trunkTranscript: TranscriptResponseFormat = {
+      conversationStartTime: new Date("2025-06-06T21:00:00.000Z").getTime(),
+      participants: [],
+      transcripts: [
+        {
+          phrases: [
+            {
+              startTimeMs: new Date("2025-06-06T21:00:05.000Z").getTime(),
+              participantPurpose: "external",
+              decoratedText: "Hello from the trunk leg",
+              phraseIndex: 0,
+            },
+          ],
+        },
+      ],
+    };
+
+    const getTranscriptUrl = () =>
+      toolDeps.speechTextAnalyticsApi
+        .getSpeechandtextanalyticsConversationCommunicationTranscripturl;
+
+    test("leg without a transcript is skipped and the other leg's transcript returned", async () => {
+      const conversationId = randomUUID();
+      const stationSessionId = randomUUID();
+      const trunkSessionId = randomUUID();
+
+      toolDeps.recordingApi.getConversationRecordings.mockResolvedValue([
+        { sessionId: stationSessionId },
+        { sessionId: trunkSessionId },
+      ]);
+      getTranscriptUrl().mockImplementation(
+        async (_conversationId, sessionId) => {
+          if (sessionId === stationSessionId) {
+            throw notFoundError(stationSessionId);
+          }
+          return { url: "https://test.test/trunk-transcript" };
+        },
+      );
+      toolDeps.fetchUrl.mockResolvedValue({
+        json: vi
+          .fn<() => Promise<TranscriptResponseFormat>>()
+          .mockResolvedValue(trunkTranscript),
+      });
+
+      const result = await client.callTool({
+        name: toolName,
+        arguments: { conversationId },
+      });
+
+      expect(getTranscriptUrl()).toHaveBeenCalledWith(
+        conversationId,
+        stationSessionId,
+      );
+      expect(getTranscriptUrl()).toHaveBeenCalledWith(
+        conversationId,
+        trunkSessionId,
+      );
+      expect(toolDeps.fetchUrl).toHaveBeenCalledOnce();
+      expect(result).toStrictEqual({
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify([
+              {
+                time: "00:05",
+                who: "Customer",
+                sentiment: "",
+                utterance: "Hello from the trunk leg",
+              },
+            ]),
+          },
+        ],
+      });
+    });
+
+    test("leg without a transcript URL is skipped and the other leg's transcript returned", async () => {
+      const firstSessionId = randomUUID();
+
+      toolDeps.recordingApi.getConversationRecordings.mockResolvedValue([
+        { sessionId: firstSessionId },
+        { sessionId: randomUUID() },
+      ]);
+      getTranscriptUrl().mockImplementation(
+        async (_conversationId, sessionId) =>
+          sessionId === firstSessionId
+            ? {}
+            : { url: "https://test.test/trunk-transcript" },
+      );
+      toolDeps.fetchUrl.mockResolvedValue({
+        json: vi
+          .fn<() => Promise<TranscriptResponseFormat>>()
+          .mockResolvedValue(trunkTranscript),
+      });
+
+      const result = await client.callTool({
+        name: toolName,
+        arguments: { conversationId: randomUUID() },
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(toolDeps.fetchUrl).toHaveBeenCalledWith(
+        "https://test.test/trunk-transcript",
+      );
+    });
+
+    test("error returned when no leg has a transcript", async () => {
+      const firstSessionId = randomUUID();
+
+      toolDeps.recordingApi.getConversationRecordings.mockResolvedValue([
+        { sessionId: firstSessionId },
+        { sessionId: randomUUID() },
+      ]);
+      getTranscriptUrl().mockImplementation(
+        async (_conversationId, sessionId) => {
+          throw notFoundError(sessionId);
+        },
+      );
+
+      await expect(
+        client.callTool({
+          name: toolName,
+          arguments: { conversationId: randomUUID() },
+        }),
+      ).resolves.toStrictEqual({
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              errorMessage: `Failed to retrieve transcript: ${JSON.stringify(notFoundError(firstSessionId))}`,
+            }),
+          },
+        ],
+      });
+      expect(getTranscriptUrl()).toHaveBeenCalledTimes(2);
+      expect(toolDeps.fetchUrl).not.toHaveBeenCalled();
+    });
+
+    test("error returned when no leg gives a transcript URL", async () => {
+      toolDeps.recordingApi.getConversationRecordings.mockResolvedValue([
+        { sessionId: randomUUID() },
+        { sessionId: randomUUID() },
+      ]);
+      getTranscriptUrl().mockResolvedValue({});
+
+      await expect(
+        client.callTool({
+          name: toolName,
+          arguments: { conversationId: randomUUID() },
+        }),
+      ).resolves.toStrictEqual({
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              errorMessage:
+                "URL for transcript was not provided for conversation",
+            }),
+          },
+        ],
+      });
+    });
+
+    test("error other than not found is returned without trying later legs", async () => {
+      toolDeps.recordingApi.getConversationRecordings.mockResolvedValue([
+        { sessionId: randomUUID() },
+        { sessionId: randomUUID() },
+      ]);
+      getTranscriptUrl().mockRejectedValue({
+        message: "Not authorized",
+        code: "not.authorized",
+        status: 403,
+      });
+
+      await expect(
+        client.callTool({
+          name: toolName,
+          arguments: { conversationId: randomUUID() },
+        }),
+      ).resolves.toStrictEqual({
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              errorMessage:
+                "Failed to retrieve transcript: Unauthorised access. Please check API credentials or permissions",
+            }),
+          },
+        ],
+      });
+      expect(getTranscriptUrl()).toHaveBeenCalledOnce();
+    });
+  });
 });
